@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f2f4f7">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Eye Drop Tracker</title>
+<style>
+*{box-sizing:border-box}
+body{font:17px system-ui,-apple-system,sans-serif;background:#f2f4f7;color:#17202a;margin:0}
+main{max-width:540px;margin:auto;padding:20px 14px 40px}
+h1{font-size:28px;margin:0 0 4px}
+.subtitle{color:#55616f;margin:0 0 18px}
+.status{background:#fff;padding:16px;border-radius:16px;margin-bottom:15px;box-shadow:0 2px 8px #1018280b}
+.progress{height:12px;border-radius:20px;background:#e6eaf0;overflow:hidden;margin:10px 0}
+.fill{height:100%;width:0;background:#24864c;transition:width .15s}
+.card{background:#fff;border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 2px 8px #1018280b}
+.heading{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.cap{width:30px;height:30px;border-radius:50%;border:2px solid #0002;flex:none}
+.cap.pink{background:#f29abc}.cap.blue{background:#153d85}.cap.purple{background:#8753bb}.cap.yellow{background:#f2cb37}
+.name{font-size:20px;font-weight:750}
+.eye{font-size:13px;color:#566274;font-weight:700;letter-spacing:.05em}
+.doses{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.dose{cursor:pointer;min-height:77px;background:#f7f9fb;border:2px solid #cdd4df;border-radius:12px;padding:12px 5px;font:inherit;color:#263446;font-weight:700;touch-action:manipulation}
+.dose small{display:block;font-size:12px;font-weight:500;margin-top:4px}
+.dose.done{background:#dcf6e4;border-color:#258b50;color:#17653c}
+.dose:focus-visible{outline:3px solid #2178d7;outline-offset:2px}
+.notice{color:#536171;font-size:14px;line-height:1.5;margin-top:16px}
+footer{font-size:13px;color:#566274;text-align:center;margin-top:16px}
+</style>
+</head>
+<body>
+<main>
+<h1>Eye Drop Tracker</h1>
+<p class="subtitle" id="date"></p>
+<section class="status">
+<strong id="summary">0 of 9 doses taken</strong>
+<div class="progress" role="progressbar" aria-label="Daily dose progress" aria-valuemin="0" aria-valuemax="9" aria-valuenow="0" id="bar"><div class="fill" id="fill"></div></div>
+<span id="remaining">9 remaining today</span>
+</section>
+<div id="drops"></div>
+<p class="notice">Tap a dose after you take it. Tap again to undo. This checklist resets each day. Your checkmarks are saved on this device in this browser only.</p>
+<footer>Follow your prescribed eye-drop schedule. This checklist does not provide reminders.</footer>
+</main>
+<script>
+const drops=[
+{id:"pink",name:"Pink cap",eye:"LEFT EYE",n:4,css:"pink"},
+{id:"blue",name:"Dark blue cap",eye:"LEFT EYE",n:2,css:"blue"},
+{id:"purple",name:"Purple cap",eye:"LEFT EYE",n:2,css:"purple"},
+{id:"yellow",name:"Yellow cap",eye:"RIGHT EYE",n:1,css:"yellow"}
+];
+function day(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")}
+function key(){return "eye-drop-tracker-v1-"+day()}
+function load(){try{return JSON.parse(localStorage.getItem(key())||"{}")}catch{return {}}}
+let activeDay=day(),taken=load();
+function persist(){try{localStorage.setItem(key(),JSON.stringify(taken))}catch{}}
+function timeText(value){return new Date(value).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}
+function render(){
+const now=new Date();document.getElementById("date").textContent=now.toLocaleDateString([],{weekday:"long",month:"long",day:"numeric",year:"numeric"});
+const root=document.getElementById("drops");root.replaceChildren();
+for(const drop of drops){
+const card=document.createElement("section");card.className="card";
+const heading=document.createElement("div");heading.className="heading";
+const cap=document.createElement("div");cap.className="cap "+drop.css;
+const names=document.createElement("div");
+const title=document.createElement("div");title.className="name";title.textContent=drop.name;
+const eye=document.createElement("div");eye.className="eye";eye.textContent=drop.eye+" · "+drop.n+" "+(drop.n===1?"dose":"doses")+" daily";
+names.append(title,eye);heading.append(cap,names);card.append(heading);
+const group=document.createElement("div");group.className="doses";
+for(let i=1;i<=drop.n;i++){
+const id=drop.id+"-"+i,stamp=taken[id],button=document.createElement("button");button.type="button";button.className="dose"+(stamp?" done":"");
+const line=document.createElement("span");line.textContent=stamp?"✓ Taken":"Dose "+i;
+const detail=document.createElement("small");detail.textContent=stamp?timeText(stamp):"Tap to log";
+button.append(line,detail);
+button.setAttribute("aria-pressed",stamp?"true":"false");
+button.setAttribute("aria-label",drop.name+" "+drop.eye+" dose "+i+(stamp?" taken at "+timeText(stamp):" not yet taken"));
+button.addEventListener("click",()=>{if(day()!==activeDay){activeDay=day();taken=load()}if(taken[id])delete taken[id];else taken[id]=new Date().toISOString();persist();render()});
+group.append(button)
+}card.append(group);root.append(card)
+}
+const count=Object.keys(taken).filter(x=>drops.some(d=>Array.from({length:d.n},(_,i)=>d.id+"-"+(i+1)).includes(x))&&taken[x]).length;
+document.getElementById("summary").textContent=count+" of 9 doses taken";
+document.getElementById("remaining").textContent=count===9?"All doses logged for today":(9-count)+" remaining today";
+document.getElementById("fill").style.width=(count/9*100)+"%";
+document.getElementById("bar").setAttribute("aria-valuenow",String(count))
+}
+function checkDate(){if(day()!==activeDay){activeDay=day();taken=load();render()}}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkDate()});
+window.addEventListener("focus",checkDate);
+setInterval(checkDate,30000);
+render();
+</script>
+</body>
+</html>
